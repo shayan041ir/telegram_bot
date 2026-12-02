@@ -1,0 +1,6 @@
+aiogram>=3.13,<4
+SQLAlchemy>=2.0,<3
+asyncmy>=0.2.9
+pydantic-settings>=2.4
+fastapi>=0.115
+uvicorn[standard]>=0.30
