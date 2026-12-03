@@ -1,14 +1,34 @@
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
-def main_menu():
+CATALOG = "🎬 لیست فیلم‌ها | خرید"
+ACCOUNT = "👤 حساب کاربری"
+SUPPORT = "☎️ پشتیبانی"
+ADMIN = "⚙️ مدیریت فروشگاه"
+
+
+def main_menu(admin=False):
+    rows = [[CATALOG], [ACCOUNT, SUPPORT]]
+    if admin:
+        rows.append([ADMIN])
     return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="🎬 لیست فیلم‌ها | خرید")],
-            [KeyboardButton(text="💰 خرید سکه"), KeyboardButton(text="👤 حساب کاربری")],
-            [KeyboardButton(text="🌑 سکه رایگان"), KeyboardButton(text="✅ کانال اعتماد")],
-            [KeyboardButton(text="📚 نمونه فیلم‌ها"), KeyboardButton(text="🔎 جستجوی پک")],
-            [KeyboardButton(text="☎️ پشتیبانی")],
-        ],
+        keyboard=[[KeyboardButton(text=t) for t in row] for row in rows],
         resize_keyboard=True,
-        input_field_placeholder="یکی از گزینه‌ها را انتخاب کنید...",
+    )
+
+
+def buttons(items):
+    return (
+        InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=label, callback_data=path)]
+                for label, path in items
+            ]
+        )
+        if items
+        else None
     )
