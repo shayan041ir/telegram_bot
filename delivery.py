@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from aiogram import Router
 from aiogram.exceptions import TelegramAPIError
@@ -32,44 +32,17 @@ async def deliver(bot, oid, tg_id=None, actor=None):
         user = await s.get(User, order.user_id) if order else None
         if not user or (tg_id is not None and tg_id != user.telegram_id):
             raise ShopError("سفارش پیدا نشد.")
-        if await s.get(Block, user.id):
-            raise ShopError("دریافت لینک برای این حساب متوقف شده است.")
-        channels = (
-            await s.scalars(
-                select(Channel)
-                .where(Channel.product_id == order.product_id, Channel.is_active)
-                .order_by(Channel.id)
-            )
-        ).all()
-    if not channels:
-        raise ShopError("سفارش محفوظ است. برای فعال‌سازی کانال به پشتیبانی پیام بدهید.")
-    try:
-        for channel in channels:
-            expiry = datetime.now(timezone.utc) + timedelta(hours=1)
-            invite = await bot.create_chat_invite_link(
-                channel.chat_id,
-                creates_join_request=True,
-                expire_date=expiry,
-                name=f"order-{oid}",
-            )
-            async with transaction() as s:
-                s.add(
-                    Invite(
-                        order_id=oid,
-                        channel_id=channel.id,
-                        url=invite.invite_link,
-                        expires=expiry.replace(tzinfo=None),
-                    )
-                )
-            await bot.send_message(
-                user.telegram_id,
-                f"{order.title} · {channel.title}\n"
-                f"لینک شخصی سفارش #{oid}، معتبر تا یک ساعت\n{invite.invite_link}",
-            )
-    except TelegramAPIError as exc:
+        links = order.links
+    if not links:
         raise ShopError(
-            "تحویل کامل نشد. سفارش محفوظ است. از حساب کاربری دوباره لینک بگیرید."
-        ) from exc
+            "برای این سفارش قدیمی لینکی ثبت نشده است. با پشتیبانی تماس بگیرید."
+        )
+    if not await notify(
+        bot, user.telegram_id, f"📥 {order.title} · سفارش #{oid}\n{links}"
+    ):
+        raise ShopError(
+            "سفارش پرداخت شده است. ارسال لینک انجام نشد؛ از تاریخچه خریدها دوباره تلاش کنید."
+        )
     async with transaction() as s:
         row = await s.get(Order, oid, with_for_update=True)
         row.delivered = True

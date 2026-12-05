@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from html import escape
 from io import BytesIO
-from secrets import compare_digest, token_urlsafe
+from secrets import token_urlsafe
 from urllib.parse import quote
 
 from aiogram import Bot
@@ -24,10 +24,15 @@ def authorized(credentials: HTTPBasicCredentials = Depends(basic)):
     password = settings.web_password
     if len(password) < 16:
         raise HTTPException(503, "برای فعال‌سازی پنل رمز حداقل ۱۶ نویسه‌ای تنظیم کنید.")
-    if not (
-        compare_digest(credentials.username.encode(), b"admin")
-        and compare_digest(credentials.password.encode(), password.encode())
-    ):
+    try:
+        tg = int(credentials.username)
+        ticket = URLSafeTimedSerializer(password, salt="web-admin-login").loads(
+            credentials.password, max_age=3600
+        )
+        if tg not in settings.admins or ticket != tg:
+            raise ValueError
+        return tg
+    except (ValueError, BadSignature):
         raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
 
 
@@ -145,4 +150,23 @@ async def receipt(rid: int, request: Request):
         out.getvalue(),
         media_type="image/jpeg",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.get("/ready")
+async def ready():
+    import asyncio
+
+    from fastapi.responses import JSONResponse
+
+    from monitoring import online
+
+    try:
+        ok = await asyncio.wait_for(online(), timeout=3)
+    except Exception:
+        ok = False
+    return JSONResponse(
+        {"ready": ok},
+        status_code=200 if ok else 503,
+        headers={"Cache-Control": "no-store"},
     )

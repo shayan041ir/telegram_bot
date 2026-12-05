@@ -7,7 +7,7 @@ from delivery import deliver
 from keyboards.main_menu import CATALOG, buttons
 from management import SIZE, pagination
 from models import Category, Product
-from store import ShopError, purchase
+from store import Insufficient, ShopError, money, purchase
 
 router = Router()
 
@@ -55,14 +55,16 @@ async def products(c: CallbackQuery):
         rows = (
             await s.scalars(
                 select(Product)
-                .where(Product.category_id == cid, Product.is_active)
+                .where(
+                    Product.category_id == cid, Product.is_active, Product.link != ""
+                )
                 .order_by(Product.id)
                 .offset(offset)
                 .limit(SIZE + 1)
             )
         ).all()
     items = [
-        (f"{p.title} · {p.price_coins:,} سکه", f"prod:{p.id}") for p in rows[:SIZE]
+        (f"🎬 {p.title} | {money(p.price_toman)}", f"prod:{p.id}") for p in rows[:SIZE]
     ]
     items += pagination(rows, offset, f"cat:{cid}") + [("دسته‌بندی‌ها", "catalog")]
     await c.answer()
@@ -78,6 +80,7 @@ async def detail(c: CallbackQuery):
         p = await s.get(Product, int(c.data.split(":")[1]))
         if (
             not p
+            or not p.link
             or not p.is_active
             or not (await s.get(Category, p.category_id)).is_active
         ):
@@ -86,10 +89,11 @@ async def detail(c: CallbackQuery):
     if p.photo_file_id:
         await c.message.answer_photo(p.photo_file_id)
     await c.message.answer(
-        f"{p.title}\n\n{p.description[:3200]}\n\nقیمت: {p.price_coins:,} سکه",
+        f"{p.title}\n\n{p.description[:3200]}\n\nقیمت: {money(p.price_toman)}",
         reply_markup=buttons(
             [
-                ("خرید با سکه", f"buy:{p.id}:{p.price_coins}"),
+                ("پرداخت با موجودی کیف پول", f"buy:{p.id}:{p.price_toman}"),
+                ("پرداخت با کارت به کارت", f"direct:{p.id}:{p.price_toman}"),
                 ("بازگشت", f"cat:{p.category_id}:0"),
             ]
         ),
@@ -99,7 +103,14 @@ async def detail(c: CallbackQuery):
 @router.callback_query(F.data.startswith("buy:"))
 async def buy(c: CallbackQuery):
     _, pid, quote = c.data.split(":")
-    order = await purchase(c.from_user.id, int(pid), int(quote))
+    try:
+        order = await purchase(c.from_user.id, int(pid), int(quote))
+    except Insufficient as exc:
+        await c.answer()
+        await c.message.answer(
+            str(exc), reply_markup=buttons([("افزایش موجودی", "topup")])
+        )
+        return
     await c.answer()
     await c.message.answer(f"سفارش #{order.id} در خریدهای شما ثبت شده است.")
     await deliver(c.bot, order.id, c.from_user.id)

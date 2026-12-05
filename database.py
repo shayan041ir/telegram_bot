@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
 
-from sqlalchemy import event, inspect, select, text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from config import settings
-from models import Base, Ledger, Shop, User
+from migration import convert, schema
 
 engine = create_async_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
@@ -25,17 +25,6 @@ async def transaction():
         yield session
 
 
-def migrate(conn):
-    inspector = inspect(conn)
-    if "products" in inspector.get_table_names():
-        columns = {col["name"] for col in inspector.get_columns("products")}
-        if "price_stars" in columns and "price_coins" not in columns:
-            conn.execute(
-                text("ALTER TABLE products RENAME COLUMN price_stars TO price_coins")
-            )
-    Base.metadata.create_all(conn)
-
-
 async def init_db():
     # A database-scoped advisory lock serializes startup of bot and web workers.
     async with engine.connect() as conn:
@@ -51,9 +40,9 @@ async def init_db():
             async with conn.begin():
                 if conn.dialect.name == "sqlite":
                     await conn.execute(text("BEGIN IMMEDIATE"))
-                await conn.run_sync(migrate)
+                await conn.run_sync(schema)
                 async with SessionLocal(bind=conn) as s:
-                    await opening_balances(s)
+                    await convert(s)
                     await s.commit()
         finally:
             if mysql:
@@ -62,25 +51,6 @@ async def init_db():
                         "SELECT RELEASE_LOCK(CONCAT('filmshop:', LEFT(DATABASE(), 48)))"
                     )
                 )
-
-
-async def opening_balances(s):
-    if not await s.get(Shop, 1):
-        s.add(Shop(id=1))
-    # Existing balances become opening entries once, before serving requests.
-    users = select(User).where(
-        User.coin_balance != 0,
-        ~select(Ledger.id).where(Ledger.user_id == User.id).exists(),
-    )
-    for user in (await s.scalars(users)).all():
-        s.add(
-            Ledger(
-                user_id=user.id,
-                delta=user.coin_balance,
-                reference=f"opening:{user.id}",
-                note="مانده انتقالی",
-            )
-        )
 
 
 if __name__ == "__main__":

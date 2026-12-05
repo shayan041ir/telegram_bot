@@ -58,8 +58,9 @@ class Product(Base):
 
     description: Mapped[str] = mapped_column(Text, default="")
 
-    price_coins: Mapped[int] = mapped_column(Integer)
+    price_toman: Mapped[int] = mapped_column(Integer)
 
+    link: Mapped[str] = mapped_column(String(255), default="", server_default="")
     photo_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -95,6 +96,9 @@ class Shop(Base):
     guide: Mapped[str] = mapped_column(
         String(500), default="پس از واریز، تصویر رسید را در همین چت بفرستید."
     )
+    presets: Mapped[str] = mapped_column(
+        String(160), default="50000,100000,500000", server_default="50000,100000,500000"
+    )
     support: Mapped[str] = mapped_column(String(32), default="")
 
 
@@ -102,8 +106,18 @@ class Payment(Base):
     __tablename__ = "payment_requests"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    package_id: Mapped[int] = mapped_column(ForeignKey("coin_packages.id"))
-    coins: Mapped[int]
+    package_id: Mapped[int | None] = mapped_column(ForeignKey("coin_packages.id"))
+    coins: Mapped[int] = mapped_column(default=0)
+    kind: Mapped[str] = mapped_column(
+        String(12), default="topup", server_default="topup"
+    )
+    product_id: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    category: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    link: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    attempt: Mapped[int] = mapped_column(default=1, server_default="1")
+    credit: Mapped[int | None] = mapped_column(Integer)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
     toman: Mapped[int]
     bank: Mapped[str] = mapped_column(String(700))
     status: Mapped[str] = mapped_column(String(16), default="waiting", index=True)
@@ -121,6 +135,11 @@ class Order(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     title: Mapped[str] = mapped_column(String(180))
     price: Mapped[int]
+    category: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    links: Mapped[str | None] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(
+        String(12), default="wallet", server_default="wallet"
+    )
     delivered: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -161,3 +180,97 @@ class Archived(Base):
     __tablename__ = "archived_items"
     kind: Mapped[str] = mapped_column(String(12), primary_key=True)
     item_id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class Wallet(Base):
+    __tablename__ = "wallets"
+    telegram_id: Mapped[int] = mapped_column(
+        ForeignKey("users.telegram_id"), primary_key=True
+    )
+    balance: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class Admin(Base):
+    __tablename__ = "admins"
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+
+class Receipt(Base):
+    __tablename__ = "payment_receipts"
+    __table_args__ = (UniqueConstraint("payment_id", "attempt"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payment_requests.id"))
+    attempt: Mapped[int]
+    file_id: Mapped[str] = mapped_column(String(512))
+    photo_key: Mapped[str] = mapped_column(String(255), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Migration(Base):
+    __tablename__ = "schema_versions"
+    version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    rate: Mapped[int]
+
+
+class Draft(Base):
+    __tablename__ = "conversation_drafts"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    state: Mapped[str | None] = mapped_column(String(100))
+    data: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class SavedForm(Base):
+    __tablename__ = "saved_admin_forms"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+
+
+class BotOptions(Base):
+    __tablename__ = "bot_options"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    require_join: Mapped[bool] = mapped_column(default=False)
+    support_on: Mapped[bool] = mapped_column(default=True)
+    support_text: Mapped[str] = mapped_column(Text, default="")
+    support_url: Mapped[str] = mapped_column(String(512), default="")
+    report_on: Mapped[bool] = mapped_column(default=False)
+    report_chat: Mapped[int | None] = mapped_column(BigInteger)
+    report_template: Mapped[str] = mapped_column(Text, default="")
+    send_interval: Mapped[int] = mapped_column(default=1)
+    retry_until: Mapped[datetime | None]
+    last_poll: Mapped[datetime | None]
+
+
+class JoinChannel(Base):
+    __tablename__ = "required_channels"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    link: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class Unreachable(Base):
+    __tablename__ = "unreachable_chats"
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+
+class Campaign(Base):
+    __tablename__ = "broadcasts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    admin: Mapped[int] = mapped_column(BigInteger)
+    payload: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
+
+
+class DispatchItem(Base):
+    __tablename__ = "telegram_outbox"
+    __table_args__ = (UniqueConstraint("campaign_id", "target"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int | None] = mapped_column(
+        ForeignKey("broadcasts.id"), index=True
+    )
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), unique=True)
+    target: Mapped[int] = mapped_column(BigInteger)
+    payload: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+    due: Mapped[datetime | None]

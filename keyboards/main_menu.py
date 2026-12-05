@@ -5,14 +5,16 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
-CATALOG = "🎬 لیست فیلم‌ها | خرید"
-ACCOUNT = "👤 حساب کاربری"
-SUPPORT = "☎️ پشتیبانی"
+CATALOG = "🎬 فروشگاه"
+ACCOUNT = "💰 کیف پول من"
+SUPPORT = "📞 پشتیبانی"
+HISTORY = "🛍 تاریخچه خریدها"
+GUIDE = "📋 راهنمای استفاده"
 ADMIN = "⚙️ مدیریت فروشگاه"
 
 
 def main_menu(admin=False):
-    rows = [[CATALOG], [ACCOUNT, SUPPORT]]
+    rows = [[CATALOG], [ACCOUNT, HISTORY], [GUIDE, SUPPORT]]
     if admin:
         rows.append([ADMIN])
     return ReplyKeyboardMarkup(
